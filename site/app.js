@@ -123,6 +123,7 @@ async function refreshAll(silent=false){
 }
 document.addEventListener('click',async event=>{
   const button=event.target.closest('button');if(!button)return;
+  if(button.hasAttribute('data-manual')){$('#manual-dialog').showModal();return;}
   if(button.hasAttribute('data-explore'))explore();
   if(button.hasAttribute('data-retry'))search();
   if(button.dataset.detail)openDetail(button.dataset.detail);
