@@ -61,6 +61,7 @@ function render(){
 }
 function navigate(){view=['discover','achievements','links'].includes(location.hash.slice(1))?location.hash.slice(1):'library';document.querySelectorAll('.view').forEach(el=>el.hidden=el.id!==view+'-view');document.querySelectorAll('nav a').forEach(el=>el.classList.toggle('active',el.dataset.view===view));$('#breadcrumb').textContent='MON ESPACE / '+({library:'BIBLIOTHÈQUE',discover:'EXPLORER',achievements:'TROPHÉES',links:'LIENS DE LECTURE'}[view]);if(view==='discover'&&!catalog.length)search();}
 function explore(){location.hash='discover';$('#catalog-kind').value=kind;}
+async function tvShowMeta(item){const show=item.show||item;let total=null;try{const response=await fetch(`https://api.tvmaze.com/shows/${show.id}?embed=episodes`);if(response.ok){const detail=await response.json();total=detail._embedded?.episodes?.length||null;}}catch{}return {id:`manual:series-${show.id}`,kind:'series',title:show.name||'Sans titre',format:'Série TV',synopsis:show.summary?.replace(/<[^>]+>/g,'')||'',image:show.image?.medium||'',total};}
 async function search(){
   const generation=++searchGeneration;
   $('#catalog-message').textContent='Recherche dans le catalogue…';$('#next').disabled=true;$('#previous').disabled=true;
@@ -72,7 +73,7 @@ async function search(){
       let response=await fetch(endpoint);if(!response.ok&&searchKind==='series'){response=await fetch(`https://api.tvmaze.com/singlesearch/shows?q=${query}`);}
       if(!response.ok)throw Error('Recherche indisponible.');
       let raw=await response.json();if(searchKind==='series'&&!Array.isArray(raw))raw=raw?[{show:raw}]:[];
-      catalog=searchKind==='book'?raw.docs.slice(0,24).map((book,index)=>({id:`manual:book-${book.key||index}`.replace(/[^a-zA-Z0-9:-]/g,''),kind:'book',title:book.title||'Sans titre',total:book.number_of_pages_median||null,format:'Livre',image:book.cover_i?`https://covers.openlibrary.org/b/id/${book.cover_i}-M.jpg`:''})):raw.slice(0,24).map(item=>({id:`manual:series-${item.show.id}`,kind:'series',title:item.show.name||'Sans titre',format:'Série TV',synopsis:item.show.summary?.replace(/<[^>]+>/g,'')||'',image:item.show.image?.medium||''}));
+      catalog=searchKind==='book'?raw.docs.slice(0,24).map((book,index)=>({id:`manual:book-${book.key||index}`.replace(/[^a-zA-Z0-9:-]/g,''),kind:'book',title:book.title||'Sans titre',total:book.number_of_pages_median||null,format:'Livre',image:book.cover_i?`https://covers.openlibrary.org/b/id/${book.cover_i}-M.jpg`:''})):await Promise.all(raw.slice(0,24).map(tvShowMeta));
       hasNext=searchKind==='book'&&raw.numFound>searchPage*24;catalog.forEach(m=>{if(!metadata[m.id])cache(m);});
       $('#catalog-message').textContent=catalog.length?'Résultats trouvés.':'Aucun résultat.';$('#catalog-grid').innerHTML=catalog.map(m=>card(m)).join('');$('#page-label').textContent='Page '+searchPage;$('#next').disabled=!hasNext;$('#previous').disabled=searchPage===1;return;
     }catch(error){if(generation!==searchGeneration)return;$('#catalog-message').textContent=error.message;return;}
@@ -80,7 +81,7 @@ async function search(){
   try{const result=await api('search',{kind:$('#catalog-kind').value,query:$('#catalog-query').value.trim(),page:searchPage});if(generation!==searchGeneration)return;
     catalog=result.data;hasNext=result.hasNext;
     if(!catalog.length&&$('#catalog-query').value.trim()){
-      try{const tv=await fetch(`https://api.tvmaze.com/search/shows?q=${encodeURIComponent($('#catalog-query').value.trim())}`);if(tv.ok){const shows=await tv.json();catalog=shows.slice(0,24).map(item=>({id:`manual:series-${item.show.id}`,kind:'series',title:item.show.name||'Sans titre',format:'Série TV',synopsis:item.show.summary?.replace(/<[^>]+>/g,'')||'',image:item.show.image?.medium||''}));hasNext=false;}}catch{}
+      try{const tv=await fetch(`https://api.tvmaze.com/search/shows?q=${encodeURIComponent($('#catalog-query').value.trim())}`);if(tv.ok){const shows=await tv.json();catalog=await Promise.all(shows.slice(0,24).map(tvShowMeta));hasNext=false;}}catch{}
     }
     catalog.forEach(m=>{if(!metadata[m.id])cache(m);});
     $('#catalog-message').textContent=catalog.length?'Mangas, manhwas, manhuas et adaptations : trouve ta prochaine histoire.':'Aucun résultat. Essaie le titre original ou ajoute ta série manuellement.';
