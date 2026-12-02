@@ -1,7 +1,7 @@
 'use strict';
 const $=s=>document.querySelector(s), D=TsugiDomain, KEY='tsugi-library-v1', CACHE='tsugi-catalog-v2-safe';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const safeImage=u=>{try{const x=new URL(u);return x.protocol==='https:'&&['media.kitsu.app','media.kitsu.io'].includes(x.hostname)?x.href:'';}catch{return '';}};
+const safeImage=u=>{try{const x=new URL(u);return x.protocol==='https:'&&['media.kitsu.app','media.kitsu.io','covers.openlibrary.org','static.tvmaze.com'].includes(x.hostname)?x.href:'';}catch{return '';}};
 const safeLink=u=>{try{const x=new URL(u);return x.protocol==='https:'&&['kitsu.app','kitsu.io','www.mangaupdates.com','mangaupdates.com'].includes(x.hostname)?x.href:'#';}catch{return '#';}};
 let library={entries:[]}, metadata={}, kind='manga', status='all', view='library', catalog=[], searchPage=1, hasNext=false, searchGeneration=0, activeId=null, activeMeta=null, refreshBusy=false, detailDirty=false;
 try{const raw=localStorage.getItem(KEY);if(raw){library=JSON.parse(raw);D.validate(library);}}catch{library={entries:[]};setTimeout(()=>toast('La sauvegarde locale est illisible. Elle a été conservée ; importe une sauvegarde valide.'),100);}
@@ -65,7 +65,17 @@ async function search(){
   const generation=++searchGeneration;
   $('#catalog-message').textContent='Recherche dans le catalogue…';$('#next').disabled=true;$('#previous').disabled=true;
   const searchKind=$('#catalog-kind').value;
-  if(searchKind==='book'||searchKind==='series'){$('#catalog-message').textContent='Pour les livres et séries TV, utilise « Ajouter manuellement » afin de conserver tes informations de suivi.';$('#catalog-grid').innerHTML='<div class="empty"><h3>Ajout personnalisé</h3><p>Le catalogue manga utilise Kitsu. Les livres et séries TV peuvent être ajoutés directement avec leur total, leur série ou leur saison.</p><button class="primary" data-manual>Ajouter manuellement</button></div>';return;}
+  if(searchKind==='book'||searchKind==='series'){
+    try{
+      const query=encodeURIComponent($('#catalog-query').value.trim());
+      const endpoint=searchKind==='book'?`https://openlibrary.org/search.json?q=${query}&page=${searchPage}&limit=24`:`https://api.tvmaze.com/search/shows?q=${query}`;
+      const response=await fetch(endpoint);if(!response.ok)throw Error('Recherche indisponible.');
+      const raw=await response.json();
+      catalog=searchKind==='book'?raw.docs.slice(0,24).map((book,index)=>({id:`manual:book-${book.key||index}`.replace(/[^a-zA-Z0-9:-]/g,''),kind:'book',title:book.title||'Sans titre',total:book.number_of_pages_median||null,format:'Livre',image:book.cover_i?`https://covers.openlibrary.org/b/id/${book.cover_i}-M.jpg`:''})):raw.slice(0,24).map(item=>({id:`manual:series-${item.show.id}`,kind:'series',title:item.show.name||'Sans titre',format:'Série TV',synopsis:item.show.summary?.replace(/<[^>]+>/g,'')||'',image:item.show.image?.medium||''}));
+      hasNext=searchKind==='book'&&raw.numFound>searchPage*24;catalog.forEach(m=>{if(!metadata[m.id])cache(m);});
+      $('#catalog-message').textContent=catalog.length?'Résultats trouvés.':'Aucun résultat.';$('#catalog-grid').innerHTML=catalog.map(m=>card(m)).join('');$('#page-label').textContent='Page '+searchPage;$('#next').disabled=!hasNext;$('#previous').disabled=searchPage===1;return;
+    }catch(error){if(generation!==searchGeneration)return;$('#catalog-message').textContent=error.message;return;}
+  }
   try{const result=await api('search',{kind:$('#catalog-kind').value,query:$('#catalog-query').value.trim(),page:searchPage});if(generation!==searchGeneration)return;
     catalog=result.data;hasNext=result.hasNext;catalog.forEach(m=>{if(!metadata[m.id])cache(m);});
     $('#catalog-message').textContent=catalog.length?'Mangas, manhwas, manhuas et adaptations : trouve ta prochaine histoire.':'Aucun résultat. Essaie le titre original ou ajoute ta série manuellement.';
