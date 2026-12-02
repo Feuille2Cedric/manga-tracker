@@ -13,6 +13,12 @@ test('airing anime uses aired episodes, never future announced total',()=>{
   assert.equal(D.available({...entry,kind:'anime'},{total:24,ongoing:true}),null);
   assert.equal(D.available({...entry,kind:'anime'},{total:24,ongoing:false}),24);
 });
+test('airing TV series uses aired episodes; ended series use the full total',()=>{
+  const series={...entry,id:'manual:series-526',kind:'series'};
+  assert.equal(D.available(series,{total:40,ongoing:true,available:32}),32);
+  assert.equal(D.available(series,{total:202,ongoing:false,available:202}),202);
+  assert.equal(D.available({...series,manualTotal:50},{total:40,ongoing:true,available:32}),50);
+});
 test('reject corrupted, duplicate, negative and ambiguous imports',()=>{
   D.validate({entries:[entry]});
   for(const e of [{...entry,progress:-1},{...entry,progress:1.5},{...entry,kind:'anime'},{...entry,muId:'https://evil.test'},{...entry,title:''},{...entry,manualTotal:0}])assert.throws(()=>D.validate({entries:[e]}));

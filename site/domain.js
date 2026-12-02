@@ -2,7 +2,7 @@
   'use strict';
   const statuses=['reading','completed','planned','paused','dropped'];
   function total(entry,meta){return entry.manualTotal ?? meta?.total ?? null;}
-  function available(entry,meta,mu){return entry.manualTotal ?? (entry.kind==='anime'&&meta?.ongoing ? meta.available : meta?.total) ?? mu?.latest ?? meta?.latest ?? null;}
+  function available(entry,meta,mu){return entry.manualTotal ?? ((entry.kind==='anime'||entry.kind==='series')&&meta?.ongoing ? meta.available : meta?.total) ?? mu?.latest ?? meta?.latest ?? null;}
   function safeReadingUrl(value){try{const u=new URL(value);return ['https:','http:'].includes(u.protocol)&&!u.username&&!u.password?u.href:null;}catch{return null;}}
   function validateSegments(segments){
     if(!Array.isArray(segments)||segments.length>2000)throw Error('Découpage invalide.');

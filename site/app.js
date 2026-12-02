@@ -2,7 +2,7 @@
 const $=s=>document.querySelector(s), D=TsugiDomain, KEY='tsugi-library-v1', CACHE='tsugi-catalog-v2-safe';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const safeImage=u=>{try{const x=new URL(u);return x.protocol==='https:'&&['media.kitsu.app','media.kitsu.io','covers.openlibrary.org','static.tvmaze.com'].includes(x.hostname)?x.href:'';}catch{return '';}};
-const safeLink=u=>{try{const x=new URL(u);return x.protocol==='https:'&&['kitsu.app','kitsu.io','www.mangaupdates.com','mangaupdates.com'].includes(x.hostname)?x.href:'#';}catch{return '#';}};
+const safeLink=u=>{try{const x=new URL(u);return x.protocol==='https:'&&['kitsu.app','kitsu.io','www.mangaupdates.com','mangaupdates.com','www.tvmaze.com','openlibrary.org'].includes(x.hostname)?x.href:'#';}catch{return '#';}};
 let library={entries:[]}, metadata={}, kind='manga', status='all', view='library', catalog=[], searchPage=1, hasNext=false, searchGeneration=0, activeId=null, activeMeta=null, refreshBusy=false, detailDirty=false;
 try{const raw=localStorage.getItem(KEY);if(raw){library=JSON.parse(raw);D.validate(library);}}catch{library={entries:[]};setTimeout(()=>toast('La sauvegarde locale est illisible. Elle a été conservée ; importe une sauvegarde valide.'),100);}
 try{metadata=JSON.parse(localStorage.getItem(CACHE)||'{}');if(!metadata||Array.isArray(metadata)||typeof metadata!=='object')metadata={};}catch{metadata={};}
@@ -49,7 +49,7 @@ function render(){
   $('#nav-count').textContent=es.length;$('#library-count').textContent=es.filter(e=>e.kind===kind).length;
   $('#stat-chapters').textContent=nf.format(manga.reduce((s,e)=>s+e.progress,0));
   $('#stat-completed').textContent=manga.filter(e=>e.status==='completed').length;
-  $('#stat-episodes').textContent=nf.format(es.filter(e=>e.kind==='anime').reduce((s,e)=>s+e.progress,0));
+  $('#stat-episodes').textContent=nf.format(es.filter(e=>e.kind==='anime'||e.kind==='series').reduce((s,e)=>s+e.progress,0));
   $('#stat-achievements').innerHTML=D.trophies.filter(t=>t.value(es)>=t.goal).length+' <i>/ '+D.trophies.length+'</i>';
   const query=$('#library-search').value.trim().toLocaleLowerCase('fr');
   let visible=es.filter(e=>!metaFor(e).blocked&&e.kind===kind&&(status==='all'||status==='caught'&&isCaught(e)||e.status===status)&&(e.title+' '+(metaFor(e).alternate||'')).toLocaleLowerCase('fr').includes(query));
@@ -61,27 +61,49 @@ function render(){
 }
 function navigate(){view=['discover','achievements','links'].includes(location.hash.slice(1))?location.hash.slice(1):'library';document.querySelectorAll('.view').forEach(el=>el.hidden=el.id!==view+'-view');document.querySelectorAll('nav a').forEach(el=>el.classList.toggle('active',el.dataset.view===view));$('#breadcrumb').textContent='MON ESPACE / '+({library:'BIBLIOTHÈQUE',discover:'EXPLORER',achievements:'TROPHÉES',links:'LIENS DE LECTURE'}[view]);if(view==='discover'&&!catalog.length)search();}
 function explore(){location.hash='discover';$('#catalog-kind').value=kind;}
-async function tvShowMeta(item){const show=item.show||item;let total=null;try{const response=await fetch(`https://api.tvmaze.com/shows/${show.id}?embed=episodes`);if(response.ok){const detail=await response.json();total=detail._embedded?.episodes?.length||null;}}catch{}return {id:`manual:series-${show.id}`,kind:'series',title:show.name||'Sans titre',format:'Série TV',synopsis:show.summary?.replace(/<[^>]+>/g,'')||'',image:show.image?.medium||'',total};}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const POPULAR_SERIES=[169,82,2993,526,431,46562,44778,53647,43687,618,335,15299,269,17861,28276,38963,44933,23470,171,66];
+const tvStatus={Running:'En cours de diffusion',Ended:'Terminée','To Be Determined':'À confirmer','In Development':'En développement'};
+async function tvShowMeta(item){
+  const show=item.show||item;let detail=null;
+  // TVmaze limits bursts: retry briefly on 429 instead of caching an unknown total.
+  for(let attempt=0;attempt<3&&!detail;attempt++){try{const r=await fetch(`https://api.tvmaze.com/shows/${show.id}?embed=episodes`,{signal:AbortSignal.timeout(15000)});if(r.ok)detail=await r.json();else if(r.status===429)await sleep(1500*(attempt+1));else break;}catch{break;}}
+  const s=detail||show,episodes=detail?._embedded?.episodes||null,ongoing=['Running','To Be Determined','In Development'].includes(s.status);
+  const total=episodes?.length||null,aired=episodes?episodes.filter(e=>e.airstamp&&Date.parse(e.airstamp)<=Date.now()).length:null;
+  const seasons=episodes?new Set(episodes.map(e=>e.season)).size:null;
+  return {id:`manual:series-${s.id}`,kind:'series',title:s.name||'Sans titre',format:'Série TV',synopsis:s.summary?.replace(/<[^>]+>/g,'')||'',image:s.image?.medium||'',total,available:ongoing?(aired||null):total,ongoing,publication:[tvStatus[s.status]||s.status,seasons?seasons+' saison'+(seasons>1?'s':''):''].filter(Boolean).join(' · '),score:s.rating?.average?Number(s.rating.average).toFixed(1):null,url:s.url||'',source:'TVmaze',fetchedAt:detail?new Date().toISOString():undefined,detailLoaded:!!detail};
+}
+async function tvShowList(shows){const out=[];for(let i=0;i<shows.length;i+=5)out.push(...await Promise.all(shows.slice(i,i+5).map(tvShowMeta)));return out;}
+function bookMeta(book,index){return {id:`manual:book-${book.key||index}`.replace(/[^a-zA-Z0-9:-]/g,''),kind:'book',title:book.title||'Sans titre',alternate:(book.author_name||[]).slice(0,2).join(', '),total:book.number_of_pages_median||null,format:'Livre',publication:book.first_publish_year?'Paru en '+book.first_publish_year:'',image:book.cover_i?`https://covers.openlibrary.org/b/id/${book.cover_i}-M.jpg`:'',url:book.key?'https://openlibrary.org'+book.key:'',source:'Open Library'};}
 async function search(){
   const generation=++searchGeneration;
   $('#catalog-message').textContent='Recherche dans le catalogue…';$('#next').disabled=true;$('#previous').disabled=true;
   const searchKind=$('#catalog-kind').value;
   if(searchKind==='book'||searchKind==='series'){
     try{
-      const query=encodeURIComponent($('#catalog-query').value.trim());
-      const endpoint=searchKind==='book'?`https://openlibrary.org/search.json?q=${query}&page=${searchPage}&limit=24`:`https://api.tvmaze.com/search/shows?q=${query}`;
-      let response=await fetch(endpoint);if(!response.ok&&searchKind==='series'){response=await fetch(`https://api.tvmaze.com/singlesearch/shows?q=${query}`);}
-      if(!response.ok)throw Error('Recherche indisponible.');
-      let raw=await response.json();if(searchKind==='series'&&!Array.isArray(raw))raw=raw?[{show:raw}]:[];
-      catalog=searchKind==='book'?raw.docs.slice(0,24).map((book,index)=>({id:`manual:book-${book.key||index}`.replace(/[^a-zA-Z0-9:-]/g,''),kind:'book',title:book.title||'Sans titre',total:book.number_of_pages_median||null,format:'Livre',image:book.cover_i?`https://covers.openlibrary.org/b/id/${book.cover_i}-M.jpg`:''})):await Promise.all(raw.slice(0,24).map(tvShowMeta));
-      hasNext=searchKind==='book'&&raw.numFound>searchPage*24;catalog.forEach(m=>{if(!metadata[m.id])cache(m);});
-      $('#catalog-message').textContent=catalog.length?'Résultats trouvés.':'Aucun résultat.';$('#catalog-grid').innerHTML=catalog.map(m=>card(m)).join('');$('#page-label').textContent='Page '+searchPage;$('#next').disabled=!hasNext;$('#previous').disabled=searchPage===1;return;
+      const text=$('#catalog-query').value.trim(),query=encodeURIComponent(text);
+      if(searchKind==='series'){
+        let shows;
+        if(!text)shows=POPULAR_SERIES.map(id=>({id}));
+        else{let response=await fetch(`https://api.tvmaze.com/search/shows?q=${query}`);let raw=response.ok?await response.json():null;if(!Array.isArray(raw)||!raw.length){response=await fetch(`https://api.tvmaze.com/singlesearch/shows?q=${query}`);raw=response.ok?[{show:await response.json()}]:[];}if(!response.ok&&!raw.length&&response.status!==404)throw Error('Recherche indisponible.');shows=raw.map(r=>r.show||r);}
+        if(generation!==searchGeneration)return;
+        catalog=(await tvShowList(shows.slice(0,24))).filter(m=>m.detailLoaded||m.title!=='Sans titre');hasNext=false;
+      }else{
+        const endpoint=text?`https://openlibrary.org/search.json?q=${query}&page=${searchPage}&limit=24`:`https://openlibrary.org/trending/weekly.json?limit=24&page=${searchPage}`;
+        const response=await fetch(endpoint);if(!response.ok)throw Error('Recherche indisponible.');
+        const raw=await response.json(),docs=raw.docs||raw.works||[];
+        catalog=docs.slice(0,24).map(bookMeta);hasNext=text?raw.numFound>searchPage*24:docs.length>=24;
+      }
+      if(generation!==searchGeneration)return;
+      // Public catalogue data: always refresh the cache so old unknown totals get fixed.
+      catalog.forEach(m=>{const old=metadata[m.id];if(!old||m.kind==='book'||m.detailLoaded)cache({...old,...m});});
+      $('#catalog-message').textContent=catalog.length?(text?'Résultats trouvés.':searchKind==='series'?'Les séries incontournables pour commencer ta collection.':'Les livres tendance de la semaine.'):'Aucun résultat. Essaie le titre original ou ajoute ton titre manuellement.';$('#catalog-grid').innerHTML=catalog.map(m=>card(m)).join('');$('#page-label').textContent='Page '+searchPage;$('#next').disabled=!hasNext;$('#previous').disabled=searchPage===1;return;
     }catch(error){if(generation!==searchGeneration)return;$('#catalog-message').textContent=error.message;return;}
   }
   try{const result=await api('search',{kind:$('#catalog-kind').value,query:$('#catalog-query').value.trim(),page:searchPage});if(generation!==searchGeneration)return;
     catalog=result.data;hasNext=result.hasNext;
     if(!catalog.length&&$('#catalog-query').value.trim()){
-      try{const tv=await fetch(`https://api.tvmaze.com/search/shows?q=${encodeURIComponent($('#catalog-query').value.trim())}`);if(tv.ok){const shows=await tv.json();catalog=await Promise.all(shows.slice(0,24).map(tvShowMeta));hasNext=false;}}catch{}
+      try{const tv=await fetch(`https://api.tvmaze.com/search/shows?q=${encodeURIComponent($('#catalog-query').value.trim())}`);if(tv.ok){const shows=await tv.json();catalog=await tvShowList(shows.slice(0,24).map(r=>r.show));hasNext=false;}}catch{}
     }
     catalog.forEach(m=>{if(!metadata[m.id])cache(m);});
     $('#catalog-message').textContent=catalog.length?'Mangas, manhwas, manhuas et adaptations : trouve ta prochaine histoire.':'Aucun résultat. Essaie le titre original ou ajoute ta série manuellement.';
@@ -94,6 +116,12 @@ function add(meta){
   if(persist({entries:[...library.entries,{id:meta.id,kind:meta.kind,title:meta.title,progress:0,status:'reading',manualTotal:null,muId:null,updated:Date.now()}]})){toast('Ajouté à ta bibliothèque.');loadMeta(meta.id).catch(()=>{});}
 }
 async function loadMeta(id){
+  if(id.startsWith('manual:series-')){
+    const old=metadata[id];if(old?.detailLoaded&&old.total!=null&&Date.now()-Date.parse(old.fetchedAt)<86400000)return old;
+    const fresh=await tvShowMeta({...(old||{}),id:Number(id.slice(14))});
+    if(!fresh.detailLoaded){if(old){cache({...old,stale:true});render();return metadata[id];}throw Error('TVmaze est indisponible. Réessaie plus tard.');}
+    cache({...old,...fresh,stale:false});render();return metadata[id];
+  }
   if(id.startsWith('manual:'))return metadata[id];
   const old=metadata[id];if(old?.contentPolicy===2&&(old.detailLoaded||id.startsWith('mu:'))&&Date.now()-Date.parse(old.fetchedAt)<86400000)return old;
   try{const result=await api('get',{id});cache(result.data);render();return result.data;}catch(error){if(error.code==='CONTENT_FILTERED'){cache({id,title:'Contenu masqué',kind:id.split(':')[0],blocked:true,contentPolicy:2});render();}throw error;}
@@ -101,7 +129,7 @@ async function loadMeta(id){
 function detailMarkup(meta){
   const e=entryFor(meta.id),known=e?avail(e):meta.total,mu=e?.muId?metadata[e.muId]:metadata[meta.releaseId]||meta.release||null;
   const image=safeImage(meta.image),date=meta.fetchedAt?new Date(meta.fetchedAt).toLocaleDateString('fr-FR'):null;
-  return `<div class="detail-header">${image?`<img src="${esc(image)}" alt="Couverture de ${esc(meta.title)}">`:''}<div><p class="eyebrow">${esc(meta.format||meta.kind)}${meta.score?' · ★ '+esc(meta.score):''}</p><h2>${esc(meta.title)}</h2><p>${esc(meta.alternate||'')}<br>${esc(meta.publication||'')}</p></div></div><p class="synopsis">${esc(meta.synopsis||'Ton aventure, à ton rythme.')}</p>${e?`<form id="progress-form"><div class="form-row"><label>Dernier ${e.kind==='manga'?'chapitre lu':e.kind==='book'?'page lue':'épisode vu'}<input name="progress" type="number" min="0" step="1" required value="${e.progress}"></label><label>Dans ma collection<select name="status">${D.statuses.map(s=>`<option value="${s}" ${e.status===s?'selected':''}>${s==='planned'&&e.kind==='anime'?'À voir':labels[s]}</option>`).join('')}</select></label></div><div class="form-row"><label>Total personnalisé (facultatif)<input name="manualTotal" type="number" min="1" step="1" value="${e.manualTotal??''}" placeholder="Automatique"></label><p class="muted">${known==null?'Total inconnu pour le moment.':`Dernier numéro disponible : ${esc(known)}.`}<br>Un total personnalisé remplace le suivi automatique. Vide le champ pour le réactiver.</p></div><label>Lien de ${e.kind==='manga'?'lecture':'visionnage'}<input name="readingUrl" type="url" maxlength="2048" placeholder="https://…" value="${esc(e.readingUrl||'')}"></label>${D.safeReadingUrl(e.readingUrl)?`<p><a id="open-reading-link" class="read-button" href="${esc(D.safeReadingUrl(e.readingUrl))}" target="_blank" rel="noopener noreferrer">${e.kind==='manga'?'Lire ce manga':'Regarder cet animé'} ↗</a></p>`:''}<div class="detail-actions"><button class="primary">Enregistrer</button><button type="button" class="secondary" id="catch-up" ${known==null?'disabled':''}>Me mettre à jour</button><button type="button" class="secondary danger" id="remove">Retirer</button></div></form>`:`<button class="primary" id="detail-add">＋ Ajouter à ma bibliothèque</button>`}<p id="detail-message" class="muted" role="status"></p><div class="source-info">${meta.url?`<a href="${esc(safeLink(meta.url))}" target="_blank" rel="noopener">Fiche ${esc(meta.source||'Kitsu')} ↗</a>`:'Ajout manuel'}${date?' · Vérifié le '+date:''}${meta.stale?' · Source indisponible, dernière valeur conservée':''}<br>${meta.total!=null?'Total annoncé : '+esc(meta.total):'Le catalogue ne fournit pas encore de total définitif.'}${e?.kind==='anime'&&meta.ongoing?'<br>Série en diffusion : le total annoncé peut inclure des épisodes à venir.':''}${mu?`<br><a href="${esc(safeLink(mu.url))}" target="_blank" rel="noopener">${esc(mu.title)} — MangaUpdates ↗</a> : ${mu.latest??'numéro inconnu'} · vérifié le ${new Date(mu.fetchedAt).toLocaleDateString('fr-FR')}${mu.stale?' (dernière valeur conservée)':''}`:''}</div>${e&&e.kind==='manga'?`<details id="mu-link"><summary>Suivre les nouveaux chapitres avec MangaUpdates ${e.muId?'✓':''}</summary><p class="muted">Associe la bonne fiche pour les séries en cours. Le numéro signalé correspond aux sorties recensées par MangaUpdates : ce n’est pas forcément la dernière publication officielle ni une sortie en français.</p><form id="mu-form" class="discovery-search"><label class="search"><input name="query" value="${esc(meta.title)}" required minlength="2" maxlength="100" aria-label="Titre dans MangaUpdates"></label><button class="secondary">Rechercher</button></form><div id="mu-results" class="mu-results"></div>${e.muId?'<button id="mu-unlink" class="text-button">Dissocier cette fiche</button>':''}</details>`:''}<div class="relations">${(meta.relations||[]).map(r=>`<button class="secondary" data-relation="${esc(r.id)}">${esc(r.title)} <span>${r.kind==='anime'?'Animé':'Manga'} ↗</span></button>`).join('')}</div>${window.TsugiEnhancements?.detailMarkup(meta,e)||''}`;
+  return `<div class="detail-header">${image?`<img src="${esc(image)}" alt="Couverture de ${esc(meta.title)}">`:''}<div><p class="eyebrow">${esc(meta.format||meta.kind)}${meta.score?' · ★ '+esc(meta.score):''}</p><h2>${esc(meta.title)}</h2><p>${esc(meta.alternate||'')}<br>${esc(meta.publication||'')}</p></div></div><p class="synopsis">${esc(meta.synopsis||'Ton aventure, à ton rythme.')}</p>${e?`<form id="progress-form"><div class="form-row"><label>Dernier ${e.kind==='manga'?'chapitre lu':e.kind==='book'?'page lue':'épisode vu'}<input name="progress" type="number" min="0" step="1" required value="${e.progress}"></label><label>Dans ma collection<select name="status">${D.statuses.map(s=>`<option value="${s}" ${e.status===s?'selected':''}>${s==='planned'&&e.kind==='anime'?'À voir':labels[s]}</option>`).join('')}</select></label></div><div class="form-row"><label>Total personnalisé (facultatif)<input name="manualTotal" type="number" min="1" step="1" value="${e.manualTotal??''}" placeholder="Automatique"></label><p class="muted">${known==null?'Total inconnu pour le moment.':`Dernier numéro disponible : ${esc(known)}.`}<br>Un total personnalisé remplace le suivi automatique. Vide le champ pour le réactiver.</p></div><label>Lien de ${e.kind==='manga'?'lecture':'visionnage'}<input name="readingUrl" type="url" maxlength="2048" placeholder="https://…" value="${esc(e.readingUrl||'')}"></label>${D.safeReadingUrl(e.readingUrl)?`<p><a id="open-reading-link" class="read-button" href="${esc(D.safeReadingUrl(e.readingUrl))}" target="_blank" rel="noopener noreferrer">${e.kind==='manga'?'Lire ce manga':'Regarder cet animé'} ↗</a></p>`:''}<div class="detail-actions"><button class="primary">Enregistrer</button><button type="button" class="secondary" id="catch-up" ${known==null?'disabled':''}>Me mettre à jour</button><button type="button" class="secondary danger" id="remove">Retirer</button></div></form>`:`<button class="primary" id="detail-add">＋ Ajouter à ma bibliothèque</button>`}<p id="detail-message" class="muted" role="status"></p><div class="source-info">${meta.url?`<a href="${esc(safeLink(meta.url))}" target="_blank" rel="noopener">Fiche ${esc(meta.source||'Kitsu')} ↗</a>`:'Ajout manuel'}${date?' · Vérifié le '+date:''}${meta.stale?' · Source indisponible, dernière valeur conservée':''}<br>${meta.total!=null?'Total annoncé : '+esc(meta.total):'Le catalogue ne fournit pas encore de total définitif.'}${(e?.kind==='anime'||e?.kind==='series')&&meta.ongoing?'<br>Série en diffusion : seuls les épisodes déjà diffusés comptent comme disponibles.':''}${mu?`<br><a href="${esc(safeLink(mu.url))}" target="_blank" rel="noopener">${esc(mu.title)} — MangaUpdates ↗</a> : ${mu.latest??'numéro inconnu'} · vérifié le ${new Date(mu.fetchedAt).toLocaleDateString('fr-FR')}${mu.stale?' (dernière valeur conservée)':''}`:''}</div>${e&&e.kind==='manga'?`<details id="mu-link"><summary>Suivre les nouveaux chapitres avec MangaUpdates ${e.muId?'✓':''}</summary><p class="muted">Associe la bonne fiche pour les séries en cours. Le numéro signalé correspond aux sorties recensées par MangaUpdates : ce n’est pas forcément la dernière publication officielle ni une sortie en français.</p><form id="mu-form" class="discovery-search"><label class="search"><input name="query" value="${esc(meta.title)}" required minlength="2" maxlength="100" aria-label="Titre dans MangaUpdates"></label><button class="secondary">Rechercher</button></form><div id="mu-results" class="mu-results"></div>${e.muId?'<button id="mu-unlink" class="text-button">Dissocier cette fiche</button>':''}</details>`:''}<div class="relations">${(meta.relations||[]).map(r=>`<button class="secondary" data-relation="${esc(r.id)}">${esc(r.title)} <span>${r.kind==='anime'?'Animé':'Manga'} ↗</span></button>`).join('')}</div>${window.TsugiEnhancements?.detailMarkup(meta,e)||''}`;
 }
 function drawDetail(meta){
   activeMeta=meta;const originalEntry=structuredClone(entryFor(meta.id));$('#detail-content').innerHTML=detailMarkup(meta);
@@ -115,14 +143,14 @@ function drawDetail(meta){
 }
 async function openDetail(id){
   activeId=id;detailDirty=false;const initial=metadata[id]||catalog.find(m=>m.id===id)||{id,title:entryFor(id)?.title||'Chargement…',kind:id.split(':')[0]};drawDetail(initial);if(!$('#detail').open)$('#detail').showModal();
-  if(id.startsWith('manual:'))return;
+  if(id.startsWith('manual:')&&!id.startsWith('manual:series-'))return;
   try{const meta=await loadMeta(id);if(activeId===id&&$('#detail').open&&!detailDirty)drawDetail(meta);}catch(e){if(activeId===id)$('#detail-message').textContent=e.message;}
 }
 async function refreshAll(silent=false){
   if(refreshBusy||window.tsugiSync?.meta.owner&&window.tsugiSync.meta.owner!==window.tsugiSync.user?.id)return;
   const day=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Paris'}).format(new Date());
   const checkedToday=localStorage.getItem('tsugi-release-day')===day;
-  let ids=[...new Set(library.entries.flatMap(e=>[e.id,e.muId||metaFor(e).releaseId]).filter(id=>id&&!id.startsWith('manual:')))];
+  let ids=[...new Set(library.entries.flatMap(e=>[e.id,e.muId||metaFor(e).releaseId]).filter(id=>id&&(!id.startsWith('manual:')||id.startsWith('manual:series-'))))];
   // A newly synced title still needs its initial metadata after today's check.
   if(checkedToday)ids=ids.filter(id=>!metadata[id]&&localStorage.getItem('tsugi-initial:'+id)!==day);
   if(!ids.length){if(!silent)toast(checkedToday?'La vérification des sorties a déjà été faite aujourd’hui.':'Ajoute d’abord un titre à ta bibliothèque.');return;}
