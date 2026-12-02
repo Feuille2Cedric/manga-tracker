@@ -9,6 +9,8 @@ try{metadata=JSON.parse(localStorage.getItem(CACHE)||'{}');if(!metadata||Array.i
 const labels={reading:'En cours',completed:'Terminé',planned:'À lire',paused:'En pause',dropped:'Abandonné'};
 const nf=new Intl.NumberFormat('fr-FR');
 const entryFor=id=>library.entries.find(e=>e.id===id);
+const isSeriesId=id=>id.startsWith('manual:series-')||id.startsWith('manual:')&&(entryFor(id)?.kind||metadata[id]?.kind)==='series';
+const sameTitle=(a,b)=>{const n=v=>String(v||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/&/g,'and').replace(/[^a-z0-9]+/g,'');return !!n(a)&&n(a)===n(b);};
 const metaFor=e=>metadata[e.id]||{id:e.id,title:e.title,kind:e.kind,total:null};
 const avail=e=>D.available(e,metaFor(e),metadata[e.muId||metaFor(e).releaseId]);
 const isCaught=e=>e.status==='reading'&&avail(e)!=null&&e.progress>=avail(e);
@@ -116,11 +118,18 @@ function add(meta){
   if(persist({entries:[...library.entries,{id:meta.id,kind:meta.kind,title:meta.title,progress:0,status:'reading',manualTotal:null,muId:null,updated:Date.now()}]})){toast('Ajouté à ta bibliothèque.');loadMeta(meta.id).catch(()=>{});}
 }
 async function loadMeta(id){
-  if(id.startsWith('manual:series-')){
-    const old=metadata[id];if(old?.detailLoaded&&old.total!=null&&Date.now()-Date.parse(old.fetchedAt)<86400000)return old;
-    const fresh=await tvShowMeta({...(old||{}),id:Number(id.slice(14))});
+  if(isSeriesId(id)){
+    const old=metadata[id],title=entryFor(id)?.title||old?.title||'';
+    if(old?.detailLoaded&&old.total!=null&&Date.now()-Date.parse(old.fetchedAt)<86400000)return old;
+    let tvId=id.startsWith('manual:series-')?Number(id.slice(14)):old?.tvmazeId||null;
+    if(!tvId){
+      // Manually added series: link it to TVmaze only when the title matches exactly.
+      try{const r=await fetch(`https://api.tvmaze.com/singlesearch/shows?q=${encodeURIComponent(title)}`,{signal:AbortSignal.timeout(15000)});if(r.ok){const show=await r.json();if(sameTitle(show.name,title))tvId=show.id;}}catch{}
+      if(!tvId){cache({...(old||{id,title,kind:'series',total:null}),tvmazeChecked:Date.now()});return metadata[id];}
+    }
+    const fresh=await tvShowMeta({...(old||{}),id:tvId});
     if(!fresh.detailLoaded){if(old){cache({...old,stale:true});render();return metadata[id];}throw Error('TVmaze est indisponible. Réessaie plus tard.');}
-    cache({...old,...fresh,stale:false});render();return metadata[id];
+    cache({...old,...fresh,id,tvmazeId:tvId,stale:false});render();return metadata[id];
   }
   if(id.startsWith('manual:'))return metadata[id];
   const old=metadata[id];if(old?.contentPolicy===2&&(old.detailLoaded||id.startsWith('mu:'))&&Date.now()-Date.parse(old.fetchedAt)<86400000)return old;
@@ -143,16 +152,16 @@ function drawDetail(meta){
 }
 async function openDetail(id){
   activeId=id;detailDirty=false;const initial=metadata[id]||catalog.find(m=>m.id===id)||{id,title:entryFor(id)?.title||'Chargement…',kind:id.split(':')[0]};drawDetail(initial);if(!$('#detail').open)$('#detail').showModal();
-  if(id.startsWith('manual:')&&!id.startsWith('manual:series-'))return;
+  if(id.startsWith('manual:')&&!isSeriesId(id))return;
   try{const meta=await loadMeta(id);if(activeId===id&&$('#detail').open&&!detailDirty)drawDetail(meta);}catch(e){if(activeId===id)$('#detail-message').textContent=e.message;}
 }
 async function refreshAll(silent=false){
   if(refreshBusy||window.tsugiSync?.meta.owner&&window.tsugiSync.meta.owner!==window.tsugiSync.user?.id)return;
   const day=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Paris'}).format(new Date());
   const checkedToday=localStorage.getItem('tsugi-release-day')===day;
-  let ids=[...new Set(library.entries.flatMap(e=>[e.id,e.muId||metaFor(e).releaseId]).filter(id=>id&&(!id.startsWith('manual:')||id.startsWith('manual:series-'))))];
+  let ids=[...new Set(library.entries.flatMap(e=>[e.id,e.muId||metaFor(e).releaseId]).filter(id=>id&&(!id.startsWith('manual:')||isSeriesId(id))))];
   // A newly synced title still needs its initial metadata after today's check.
-  if(checkedToday)ids=ids.filter(id=>!metadata[id]&&localStorage.getItem('tsugi-initial:'+id)!==day);
+  if(checkedToday)ids=ids.filter(id=>(!metadata[id]||metadata[id].kind==='series'&&metadata[id].total==null)&&localStorage.getItem('tsugi-initial:'+id)!==day);
   if(!ids.length){if(!silent)toast(checkedToday?'La vérification des sorties a déjà été faite aujourd’hui.':'Ajoute d’abord un titre à ta bibliothèque.');return;}
   refreshBusy=true;$('#refresh').disabled=true;let failures=0,stale=0;
   localStorage.setItem('tsugi-release-day',day);
