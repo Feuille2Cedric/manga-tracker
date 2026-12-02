@@ -11,6 +11,11 @@ Carnet personnel de mangas et d’animés, en français. Interface volontairemen
 - Ouvrir une fiche manga pour accéder à ses adaptations animées. Chaque saison/adaptation a sa progression indépendante ; aucun mélange entre chapitres et épisodes.
 - Retrouver 200 trophées et les statistiques dans l’onglet Trophées.
 - Ajouter les titres absents manuellement. Un total personnalisé remplace le total automatique jusqu’à ce que le champ soit vidé.
+- Séries TV : saisons et épisodes TVmaze (« S2 É4 »), bouton « Saison vue » et saisie saison/épisode. La progression reste en épisodes cumulés.
+- Historique : chaque avancée est notée par jour et par titre (`history`, fusionné ligne par ligne entre appareils). Série de jours d’affilée, temps passé estimé (5 min/chapitre, 24 min/épisode d’animé, durée TVmaze pour les séries, 1,5 min/page) et page **Mon année** (calendrier, mois, top titres, genres, terminés, journal). Les ajouts et imports ne comptent pas comme activité.
+- Genres (Kitsu, TVmaze, Open Library) : filtre dans la bibliothèque et dans Explorer, recommandations « Pour toi » selon les genres de la bibliothèque.
+- Listes perso (`tags`, 20 par titre) : filtre « Mes listes » dans la bibliothèque. Bouton « Je ne sais pas quoi lire » : tirage parmi les titres « À lire », sinon en cours ou en pause.
+- « Où le lire » : recherche du titre sur des plateformes légales, et sur ses propres sites lorsqu’un lien de l’onglet Liens a une adresse de recherche avec `{titre}`.
 - Exporter/importer sa bibliothèque JSON depuis le menu **···**. L’import fusionne les titres absents, sans écraser les progressions déjà présentes.
 
 ## Compte et sauvegarde

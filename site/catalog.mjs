@@ -7,17 +7,18 @@ export function normalize(record,included=[]){
   const related=(record.relationships?.mediaRelationships?.data||[]).map(find).filter(Boolean);
   const relations=related.filter(r=>['adaptation','source'].includes(r.attributes?.role)).map(r=>find(r.relationships?.destination?.data)).filter(r=>r&&['anime','manga'].includes(r.type)&&!isExplicit(r,included)).map(r=>({id:`${r.type}:${r.id}`,kind:r.type,title:r.attributes.canonicalTitle}));
   const seasons=related.filter(r=>['prequel','sequel'].includes(r.attributes?.role)).map(r=>find(r.relationships?.destination?.data)).filter(r=>r?.type==='anime'&&!isExplicit(r,included)).map(r=>({id:`anime:${r.id}`,kind:'anime',title:r.attributes.canonicalTitle,total:positive(r.attributes.episodeCount),format:r.attributes.subtype,startDate:r.attributes.startDate}));
-  return {id:`${kind}:${record.id}`,kind,title:a.canonicalTitle||a.titles?.en_jp||a.titles?.en||'Sans titre',alternate:a.titles?.en||'',image:a.posterImage?.large||a.posterImage?.medium||'',total:positive(kind==='manga'?a.chapterCount:a.episodeCount),volumeCount:positive(a.volumeCount),seasons,startDate:a.startDate,contentPolicy:CONTENT_POLICY,ongoing:a.status!=='finished',publication:({current:'En cours de publication',finished:'Terminé',upcoming:'À paraître',unreleased:'À paraître',tba:'À confirmer'})[a.status]||a.status||'',format:a.subtype||kind,score:a.averageRating?(Number(a.averageRating)/10).toFixed(1):null,genres:[],synopsis:a.synopsis||'',url:`https://kitsu.app/${kind}/${a.slug||record.id}`,relations,fetchedAt:new Date().toISOString(),source:'Kitsu'};
+  return {id:`${kind}:${record.id}`,kind,title:a.canonicalTitle||a.titles?.en_jp||a.titles?.en||'Sans titre',alternate:a.titles?.en||'',image:a.posterImage?.large||a.posterImage?.medium||'',total:positive(kind==='manga'?a.chapterCount:a.episodeCount),volumeCount:positive(a.volumeCount),seasons,startDate:a.startDate,contentPolicy:CONTENT_POLICY,ongoing:a.status!=='finished',publication:({current:'En cours de publication',finished:'Terminé',upcoming:'À paraître',unreleased:'À paraître',tba:'À confirmer'})[a.status]||a.status||'',format:a.subtype||kind,episodeLength:positive(a.episodeLength),score:a.averageRating?(Number(a.averageRating)/10).toFixed(1):null,genres:(record.relationships?.categories?.data||[]).map(find).filter(Boolean).map(c=>c.attributes?.title).filter(Boolean).slice(0,12),synopsis:a.synopsis||'',url:`https://kitsu.app/${kind}/${a.slug||record.id}`,relations,fetchedAt:new Date().toISOString(),source:'Kitsu'};
 }
 async function request(path,fetcher=fetch){
   const response=await fetcher(ROOT+path,{headers:{Accept:'application/vnd.api+json'},signal:AbortSignal.timeout(18000)});
   if(!response.ok)throw Error(response.status===429?'Le catalogue est très sollicité. Réessaie dans une minute.':`Catalogue indisponible (${response.status}). Réessaie plus tard.`);
   return response.json();
 }
-export async function searchMedia({kind='manga',query='',page=1},fetcher=fetch){
+export async function searchMedia({kind='manga',query='',page=1,category=''},fetcher=fetch){
   if(!['manga','anime'].includes(kind))throw Error('Format invalide.');
   const params=new URLSearchParams({'page[limit]':'20','page[offset]':String((Math.max(1,page)-1)*20),include:'categories,genres'});
   if(query.trim())params.set('filter[text]',query.trim().slice(0,100));else params.set('sort','popularityRank');
+  if(/^[a-z-]{2,40}$/.test(category)&&!query.trim())params.set('filter[categories]',category);
   const result=await request(`/${kind}?${params}`,fetcher);
   return {data:result.data.filter(r=>!isExplicit(r,result.included||[])).map(r=>normalize(r,result.included||[])),hasNext:!!result.links?.next};
 }

@@ -1,0 +1,112 @@
+/* ───────── Library: streak, filters, lists ───────── */
+.streak-line{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin:12px 0 0;font-size:13px;color:var(--muted)}
+.streak-line:empty{display:none}
+.streak{padding:5px 11px;border-radius:999px;background:var(--panel);border:1px solid var(--line);color:var(--muted);font-weight:600}
+.streak.on{background:color-mix(in srgb,var(--gold) 14%,var(--panel));border-color:color-mix(in srgb,var(--gold) 40%,var(--line));color:var(--text)}
+.filter-selects{display:flex;gap:18px;align-items:center;margin-left:auto}
+.filter-selects label[hidden]{display:none!important}
+.tag-filters{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:-8px 0 22px}
+.tag-label{font-size:11px;font-weight:600;letter-spacing:1px;text-transform:uppercase;color:var(--faint);margin-right:6px}
+.tag-filters button[aria-pressed=true]{background:var(--gold);border-color:var(--gold);color:#1a1405}
+
+/* ───────── Discover: recommendations ───────── */
+.discovery-search select{min-width:0}
+.recommendations{margin:8px 0 34px;padding:22px;border:1px solid var(--line);border-radius:20px;background:linear-gradient(150deg,color-mix(in srgb,var(--accent) 9%,var(--panel)),var(--panel) 55%)}
+.rec-head{display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:16px}
+.rec-head h3{font:700 22px/1.2 var(--display);letter-spacing:-.5px;margin:0}
+.rec-head em{font-style:normal;color:var(--accent-text)}
+.rec-row{display:grid;grid-auto-flow:column;grid-auto-columns:150px;gap:16px;overflow-x:auto;padding:4px 2px 10px;scroll-snap-type:x mandatory}
+.rec-row .card{scroll-snap-align:start}
+.rec-row .card-title{font-size:13px}
+
+/* ───────── Detail: genres, seasons, lists, where to read ───────── */
+.chip-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.genre-row{margin-top:10px}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:999px;font-size:12px;font-weight:600;background:var(--panel-2);border:1px solid var(--line);color:var(--text)}
+.chip.genre{background:var(--accent-soft);border-color:transparent;color:var(--accent-text)}
+.chip button{border:0;background:none;color:var(--faint);padding:0;font-size:15px;line-height:1}
+.chip button:hover{color:var(--danger)}
+.side-panels{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:20px}
+.side-panel{padding:16px;border:1px solid var(--line);border-radius:var(--radius);background:var(--bg)}
+.side-panel h3{font:700 15px/1.2 var(--display);margin:0 0 12px}
+.side-panel .muted.small{font-size:12px;line-height:1.6;margin:12px 0 0}
+.inline-form{display:flex;gap:8px;margin-top:12px}
+.inline-form input{flex:1;min-width:0;border:1px solid var(--line);border-radius:var(--radius-sm);padding:9px 11px;background:var(--panel);color:var(--text)}
+.inline-form input:focus{outline:0;border-color:var(--accent);box-shadow:0 0 0 4px var(--accent-soft)}
+.inline-form .secondary{padding:9px 14px}
+.where-link{display:inline-flex;align-items:center;padding:7px 12px;border-radius:999px;font-size:12px;font-weight:600;background:var(--panel);border:1px solid var(--line-strong);transition:border-color .15s,color .15s}
+.where-link:hover{border-color:var(--accent);color:var(--accent-text)}
+.season-pos{display:grid;grid-template-columns:1fr 1fr auto;gap:12px;align-items:end}
+.season-pos label{margin:0}
+.season-pos .secondary{min-height:44px}
+.random-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 44px 16px 0;padding:10px 12px 10px 16px;border-radius:var(--radius);background:color-mix(in srgb,var(--gold) 14%,var(--panel));border:1px solid color-mix(in srgb,var(--gold) 40%,var(--line));font-weight:600;font-size:13px}
+
+/* ───────── Year in review ───────── */
+.year-stats{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.year-stats strong{font-size:30px}
+.year-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.panel{min-width:0;padding:22px;border:1px solid var(--line);border-radius:var(--radius);background:var(--panel)}
+.panel.wide{grid-column:1/-1}
+.panel h3{font:700 17px/1.2 var(--display);margin:0 0 16px}
+.heatmap-wrap{overflow-x:auto;padding-bottom:4px}
+.heatmap{display:grid;grid-template-rows:repeat(7,12px);grid-auto-flow:column;grid-auto-columns:12px;gap:3px;width:max-content}
+.heatmap i,.heat-legend i{display:block;width:12px;height:12px;border-radius:3px;background:var(--panel-3)}
+.heatmap i.blank{background:transparent}
+.heatmap .l1,.heat-legend .l1{background:color-mix(in srgb,var(--accent) 30%,var(--panel-3))}
+.heatmap .l2,.heat-legend .l2{background:color-mix(in srgb,var(--accent) 55%,var(--panel-3))}
+.heatmap .l3,.heat-legend .l3{background:color-mix(in srgb,var(--accent) 80%,var(--panel-3))}
+.heatmap .l4,.heat-legend .l4{background:var(--gold)}
+.heat-legend{display:flex;align-items:center;gap:4px;justify-content:flex-end;margin-top:12px;font-size:11px;color:var(--faint)}
+.months{display:grid;grid-template-columns:repeat(12,1fr);gap:6px;height:180px;align-items:end}
+.month{display:flex;flex-direction:column;align-items:center;gap:6px;height:100%;min-width:0}
+.month .value{font-size:9px;color:var(--faint);white-space:nowrap;min-height:12px}
+.month .track{flex:1;width:100%;display:flex;align-items:flex-end;border-radius:6px;background:var(--panel-2);overflow:hidden}
+.month b{display:block;width:100%;border-radius:6px 6px 0 0;background:linear-gradient(0deg,var(--accent),var(--gold))}
+.month small{font-size:10px;color:var(--muted)}
+.year-top{list-style:none;margin:0;padding:0;display:grid;gap:8px;counter-reset:top}
+.year-top li{counter-increment:top}
+.top-title{display:flex;align-items:center;gap:12px;width:100%;padding:8px;border:0;border-radius:var(--radius-sm);background:none;text-align:left}
+.top-title:hover{background:var(--panel-2)}
+.top-title::before{content:counter(top);font:800 18px var(--display);color:var(--accent);width:18px;text-align:center}
+.top-title img,.top-title .thumb{width:40px;height:56px;border-radius:7px;object-fit:cover;flex-shrink:0;display:grid;place-items:center;background:var(--panel-3);color:var(--accent);font-weight:700}
+.top-title strong{display:block;font-size:14px}
+.top-title small{display:block;font-size:12px;color:var(--muted);margin-top:3px}
+.genre-bar{display:grid;grid-template-columns:110px 1fr 56px;align-items:center;gap:10px;margin:10px 0;font-size:13px}
+.genre-bar .track{height:10px;border-radius:999px;background:var(--panel-2);overflow:hidden}
+.genre-bar b{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,var(--accent),var(--gold))}
+.genre-bar small{color:var(--faint);text-align:right}
+.year-done{display:flex;flex-wrap:wrap;gap:10px}
+.done-cover{width:64px;aspect-ratio:2/3;padding:0;border:0;border-radius:9px;overflow:hidden;background:var(--panel-3);box-shadow:var(--shadow-sm)}
+.done-cover img{width:100%;height:100%;object-fit:cover;display:block}
+.done-cover span{display:grid;place-items:center;height:100%;padding:4px;font-size:9px;color:var(--muted)}
+.journal{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px 24px;max-height:520px;overflow:auto}
+.journal-day h4{margin:0 0 6px;font-size:12px;font-weight:600;color:var(--accent-text)}
+.journal-day h4::first-letter{text-transform:uppercase}
+.journal-day ul{list-style:none;margin:0;padding:0}
+.journal-day li{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--line);font-size:13px}
+.journal-day li span{color:var(--muted);white-space:nowrap}
+.text-link{border:0;background:none;padding:0;color:var(--text);text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.text-link:hover{color:var(--accent-text)}
+code{font-size:12px;padding:1px 6px;border-radius:5px;background:var(--panel-2);color:var(--accent-text)}
+
+@media(max-width:800px){
+  .year-grid,.side-panels{grid-template-columns:1fr}
+  .filter-selects{gap:12px}
+  nav{overflow-x:auto;scrollbar-width:none}
+  nav::-webkit-scrollbar{display:none}
+  nav a{white-space:nowrap}
+}
+@media(max-width:560px){
+  .heading-actions #random{display:inline-flex;font-size:11px;padding:9px 10px}
+  .section-heading{flex-wrap:wrap}
+  .streak-line{font-size:12px;gap:6px 10px}
+  .recommendations{padding:16px;margin-inline:-4px}
+  .rec-row{grid-auto-columns:130px;gap:12px}
+  .season-pos{grid-template-columns:1fr 1fr}
+  .season-pos .secondary{grid-column:1/-1}
+  .months{height:150px;gap:3px}
+  .month .value{display:none}
+  .genre-bar{grid-template-columns:90px 1fr 48px}
+  .panel{padding:16px}
+  .random-bar{margin-right:0;margin-top:40px}
+}

@@ -1,5 +1,7 @@
 /* Three-way reconciliation of saved library entries. Draft forms stay in the UI. */
 (function(root){
+  // Collections merge row by row (by id); everything else merges as fields.
+  const COLLECTIONS=['entries','readingLinks','history'];
   const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
   const canonical=value=>JSON.stringify(value&&typeof value==='object'&&!Array.isArray(value)?Object.fromEntries(Object.keys(value).sort().map(k=>[k,value[k]])):value);
   function reconcile(base,local,remote){
@@ -30,14 +32,14 @@
       const bm=new Map(b.map(e=>[e.id,e])),lm=new Map(l.map(e=>[e.id,e])),rm=new Map(r.map(e=>[e.id,e]));
       return [...new Set([...rm.keys(),...lm.keys()])].map(id=>record(bm.get(id),lm.get(id),rm.get(id))).filter(Boolean);
     }
-    const rest=doc=>Object.fromEntries(Object.entries(doc).filter(([key])=>!['entries','readingLinks'].includes(key)));
+    const rest=doc=>Object.fromEntries(Object.entries(doc).filter(([key])=>!COLLECTIONS.includes(key)));
     const document={...record(rest(base),rest(local),rest(remote)),entries:collection(base.entries,local.entries,remote.entries)};
-    if(base.readingLinks||local.readingLinks||remote.readingLinks)document.readingLinks=collection(base.readingLinks,local.readingLinks,remote.readingLinks);
+    for(const key of COLLECTIONS.slice(1))if(base[key]||local[key]||remote[key])document[key]=collection(base[key],local[key],remote[key]);
     return {document:structuredClone(document),combined};
   }
   function pending(base,local){
     let count=0;
-    for(const key of ['entries','readingLinks']){
+    for(const key of COLLECTIONS){
       const a=new Map((base?.[key]||[]).map(e=>[e.id,e])),b=new Map((local?.[key]||[]).map(e=>[e.id,e]));
       for(const id of new Set([...a.keys(),...b.keys()]))if(!equal(a.get(id),b.get(id)))count++;
     }
