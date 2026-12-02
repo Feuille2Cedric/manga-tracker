@@ -69,8 +69,9 @@ async function search(){
     try{
       const query=encodeURIComponent($('#catalog-query').value.trim());
       const endpoint=searchKind==='book'?`https://openlibrary.org/search.json?q=${query}&page=${searchPage}&limit=24`:`https://api.tvmaze.com/search/shows?q=${query}`;
-      const response=await fetch(endpoint);if(!response.ok)throw Error('Recherche indisponible.');
-      const raw=await response.json();
+      let response=await fetch(endpoint);if(!response.ok&&searchKind==='series'){response=await fetch(`https://api.tvmaze.com/singlesearch/shows?q=${query}`);}
+      if(!response.ok)throw Error('Recherche indisponible.');
+      let raw=await response.json();if(searchKind==='series'&&!Array.isArray(raw))raw=raw?[{show:raw}]:[];
       catalog=searchKind==='book'?raw.docs.slice(0,24).map((book,index)=>({id:`manual:book-${book.key||index}`.replace(/[^a-zA-Z0-9:-]/g,''),kind:'book',title:book.title||'Sans titre',total:book.number_of_pages_median||null,format:'Livre',image:book.cover_i?`https://covers.openlibrary.org/b/id/${book.cover_i}-M.jpg`:''})):raw.slice(0,24).map(item=>({id:`manual:series-${item.show.id}`,kind:'series',title:item.show.name||'Sans titre',format:'Série TV',synopsis:item.show.summary?.replace(/<[^>]+>/g,'')||'',image:item.show.image?.medium||''}));
       hasNext=searchKind==='book'&&raw.numFound>searchPage*24;catalog.forEach(m=>{if(!metadata[m.id])cache(m);});
       $('#catalog-message').textContent=catalog.length?'Résultats trouvés.':'Aucun résultat.';$('#catalog-grid').innerHTML=catalog.map(m=>card(m)).join('');$('#page-label').textContent='Page '+searchPage;$('#next').disabled=!hasNext;$('#previous').disabled=searchPage===1;return;
