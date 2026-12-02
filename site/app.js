@@ -64,6 +64,8 @@ function explore(){location.hash='discover';$('#catalog-kind').value=kind;}
 async function search(){
   const generation=++searchGeneration;
   $('#catalog-message').textContent='Recherche dans le catalogue…';$('#next').disabled=true;$('#previous').disabled=true;
+  const searchKind=$('#catalog-kind').value;
+  if(searchKind==='book'||searchKind==='series'){$('#catalog-message').textContent='Pour les livres et séries TV, utilise « Ajouter manuellement » afin de conserver tes informations de suivi.';$('#catalog-grid').innerHTML='<div class="empty"><h3>Ajout personnalisé</h3><p>Le catalogue manga utilise Kitsu. Les livres et séries TV peuvent être ajoutés directement avec leur total, leur série ou leur saison.</p><button class="primary" data-manual>Ajouter manuellement</button></div>';return;}
   try{const result=await api('search',{kind:$('#catalog-kind').value,query:$('#catalog-query').value.trim(),page:searchPage});if(generation!==searchGeneration)return;
     catalog=result.data;hasNext=result.hasNext;catalog.forEach(m=>{if(!metadata[m.id])cache(m);});
     $('#catalog-message').textContent=catalog.length?'Mangas, manhwas, manhuas et adaptations : trouve ta prochaine histoire.':'Aucun résultat. Essaie le titre original ou ajoute ta série manuellement.';
