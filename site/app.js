@@ -77,7 +77,11 @@ async function search(){
     }catch(error){if(generation!==searchGeneration)return;$('#catalog-message').textContent=error.message;return;}
   }
   try{const result=await api('search',{kind:$('#catalog-kind').value,query:$('#catalog-query').value.trim(),page:searchPage});if(generation!==searchGeneration)return;
-    catalog=result.data;hasNext=result.hasNext;catalog.forEach(m=>{if(!metadata[m.id])cache(m);});
+    catalog=result.data;hasNext=result.hasNext;
+    if(!catalog.length&&$('#catalog-query').value.trim()){
+      try{const tv=await fetch(`https://api.tvmaze.com/search/shows?q=${encodeURIComponent($('#catalog-query').value.trim())}`);if(tv.ok){const shows=await tv.json();catalog=shows.slice(0,24).map(item=>({id:`manual:series-${item.show.id}`,kind:'series',title:item.show.name||'Sans titre',format:'Série TV',synopsis:item.show.summary?.replace(/<[^>]+>/g,'')||'',image:item.show.image?.medium||''}));hasNext=false;}}catch{}
+    }
+    catalog.forEach(m=>{if(!metadata[m.id])cache(m);});
     $('#catalog-message').textContent=catalog.length?'Mangas, manhwas, manhuas et adaptations : trouve ta prochaine histoire.':'Aucun résultat. Essaie le titre original ou ajoute ta série manuellement.';
     $('#catalog-grid').innerHTML=catalog.map(m=>card(m)).join('');$('#page-label').textContent='Page '+searchPage;$('#next').disabled=!hasNext;$('#previous').disabled=searchPage===1;
   }catch(e){if(generation!==searchGeneration)return;$('#catalog-message').textContent=e.message;$('#catalog-grid').innerHTML='<div class="empty"><h3>Le catalogue fait une pause.</h3><p>Ta bibliothèque reste disponible. Tu peux réessayer la recherche ou ajouter un titre manuellement.</p><button class="secondary" data-retry>Réessayer</button></div>';$('#previous').disabled=searchPage===1;}
